@@ -1,4 +1,4 @@
-import type { ResumeData, Experience, Project, Education, Skill } from './types';
+import type { ResumeData, Experience, Project, Education, Skill, SectionType } from './types';
 
 let idCounter = 0;
 function genId(prefix: string) {
@@ -19,7 +19,14 @@ function emptyData(name = ''): ResumeData {
     projects: [],
     education: [],
     skills: [],
+    sectionOrder: [],
   };
+}
+
+function addToOrder(data: ResumeData, sec: SectionType) {
+  if (!data.sectionOrder.includes(sec)) {
+    data.sectionOrder.push(sec);
+  }
 }
 
 const TIME_REGEX = /(\d{4}[.年]?\d{0,2}[月]?[-—–~]\s*\d{0,4}[年月日至今]*|\d{4}[.年]?\d{0,2}\s*[-—–]\s*\d{4}[.年]?\d{0,2}|至今)/;
@@ -128,26 +135,31 @@ export function parseMarkdownToResume(md: string): ResumeData {
       flush();
       const name = line.replace(/^##\s+/, '').trim();
       // 识别 section 类型（注意：项目优先级要高于经历，因为 "## 项目经历" 包含"经历"）
-      if (/个人优势|个人总结|个人简介|优势|总结|简介/.test(name)) {
+      if (/个人优势|个人总结|个人简介|优势|总结|简介|summary|profile/i.test(name)) {
         section = 'summary';
         currentExp = null;
         currentProj = null;
+        addToOrder(data, 'summary');
       } else if (/项目|project|核心项目/i.test(name)) {
         section = 'projects';
         currentExp = null;
         currentProj = null;
+        addToOrder(data, 'projects');
       } else if (/工作/.test(name)) {
         section = 'experience';
         currentExp = null;
         currentProj = null;
-      } else if (/教育|学历|毕业/.test(name)) {
+        addToOrder(data, 'experience');
+      } else if (/教育|学历|毕业|education|academic/i.test(name)) {
         section = 'education';
         currentExp = null;
         currentProj = null;
+        addToOrder(data, 'education');
       } else if (/技能|能力|skill/i.test(name)) {
         section = 'skills';
         currentExp = null;
         currentProj = null;
+        addToOrder(data, 'skills');
       } else {
         section = 'unknown';
       }
@@ -200,17 +212,32 @@ export function parseMarkdownToResume(md: string): ResumeData {
         details: time ? `时间：${time}` : '',
       };
       data.projects.push(currentProj);
-    } else if (line.startsWith('**') && section === 'education') {
+    } else if (section === 'education' && trimmed) {
+      // 教育行：兼容多种格式
+      // 1) "**学校**" 单独一行
+      // 2) "**学校** - 学位" / "**学校** | 学位" / "**学校**｜学位"
+      // 3) "学校 - 学位" （不带加粗）
+      // 4) "- **学校** - 学位" （带 bullet）
       flush();
-      let text = line;
-      if (text.startsWith('**')) text = text.substring(2);
-      text = text.replace(/\*+\s*$/, '').trim();
-      const parts = text.split(/[｜|]/);
-      data.education.push({
-        id: genId('edu'),
-        school: parts[0].trim().replace(/\*+/g, ''),
-        degree: parts.slice(1).join(' ').trim().replace(/\*+/g, '') || text.replace(/\*+/g, ''),
-      });
+      let text = trimmed.replace(/^-\s*/, '').replace(/\*+\s*$/, '').trim();
+      // 去掉开头的加粗标记
+      if (text.startsWith('**')) text = text.substring(2).trim();
+      // 去掉学校和学位之间的连接符
+      const parts = text.split(/\s*[-–—|｜]\s*/);
+      if (parts.length >= 2) {
+        data.education.push({
+          id: genId('edu'),
+          school: parts[0].trim().replace(/\*+/g, ''),
+          degree: parts.slice(1).join(' ').trim().replace(/\*+/g, '') || '（无）',
+        });
+      } else {
+        // 单独一行学校名
+        data.education.push({
+          id: genId('edu'),
+          school: text.replace(/\*+/g, ''),
+          degree: '（无）',
+        });
+      }
     } else if (section === 'skills' && trimmed) {
       // 技能行：支持 "- xxx" 或 "xxx" 两种格式
       const skill = parseSkillLine(trimmed);

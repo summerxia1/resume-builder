@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ResumeData } from '../types';
+import type { ResumeData, SectionType } from '../types';
 import { renderDetails, renderInline } from '../markdownRender';
 
 interface Props {
@@ -19,6 +19,116 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
   const compact = COMPACT_STYLES[compactLevel] || {};
   const isCompact = compactLevel > 0;
 
+  // 渲染单个 section，根据 markdown 出现顺序排列
+  const renderSection = (type: SectionType): React.ReactNode => {
+    const mb = isCompact ? '8px' : '16px';
+    const headingStyle = isCompact ? { fontSize: '15px', marginBottom: '4px' } : {};
+    const contentStyle = isCompact ? { marginBottom: '6px' } : {};
+
+    switch (type) {
+      case 'summary':
+        if (!data.summary) return null;
+        return (
+          <div key="sec-summary" className="mb-4" style={{ marginBottom: mb }}>
+            <h2 className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black" style={headingStyle}>
+              个人优势
+            </h2>
+            <div className="text-[13px] leading-relaxed">
+              {renderDetails(data.summary, 'sum')}
+            </div>
+          </div>
+        );
+
+      case 'experience':
+        if (data.experience.length === 0) return null;
+        return (
+          <div key="sec-experience" className="mb-4" style={{ marginBottom: mb }}>
+            <h2 className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black" style={headingStyle}>
+              工作经历
+            </h2>
+            {data.experience.map((exp) => (
+              <div key={exp.id} className="mb-3" style={contentStyle}>
+                <div className="flex justify-between items-baseline font-bold text-[14px] mb-1">
+                  <span>
+                    {exp.company}
+                    {exp.role && <span className="font-normal text-gray-600 ml-2">{exp.role}</span>}
+                  </span>
+                  <span className="text-[13px] font-normal text-gray-600">{exp.time}</span>
+                </div>
+                <div className="text-[13px] leading-relaxed">
+                  {renderDetails(exp.details, `exp-${exp.id}`)}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'projects':
+        if (data.projects.length === 0) return null;
+        return (
+          <div key="sec-projects" className="mb-4" style={{ marginBottom: mb }}>
+            <h2 className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black" style={headingStyle}>
+              项目经历
+            </h2>
+            {data.projects.map((proj) => (
+              <div key={proj.id} className="mb-3" style={contentStyle}>
+                <div className="font-bold text-[14px] mb-1">
+                  {renderInline(proj.name, `pn-${proj.id}`)}
+                </div>
+                <div className="text-[13px] leading-relaxed">
+                  {renderDetails(proj.details, `pr-${proj.id}`)}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'education':
+        if (data.education.length === 0) return null;
+        return (
+          <div key="sec-education" className="mb-4" style={{ marginBottom: mb }}>
+            <h2 className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black" style={headingStyle}>
+              教育背景
+            </h2>
+            {data.education.map((edu) => (
+              <div key={edu.id} className="flex justify-between items-baseline mb-1 mt-2">
+                <span className="font-bold text-[14px]">
+                  {renderInline(edu.school, `es-${edu.id}`)}
+                </span>
+                <span className="text-[13px]">{edu.degree}</span>
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'skills':
+        if (data.skills.length === 0) return null;
+        return (
+          <div key="sec-skills" className="mb-4" style={{ marginBottom: mb }}>
+            <h2 className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black" style={headingStyle}>
+              技能
+            </h2>
+            <div className="text-[13px] leading-relaxed">
+              {data.skills.map((skill) => (
+                <div key={skill.id} className="mb-1" style={isCompact ? { marginBottom: '2px' } : {}}>
+                  <span className="font-bold mr-2">{renderInline(skill.category, `sc-${skill.id}`)}：</span>
+                  <span>{renderInline(skill.details, `sd-${skill.id}`)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  // 兜底：若 sectionOrder 为空（老数据），按默认顺序渲染
+  const order = data.sectionOrder.length > 0
+    ? data.sectionOrder
+    : (['summary', 'experience', 'projects', 'education', 'skills'] as SectionType[]);
+
   return (
     <div
       ref={ref}
@@ -28,7 +138,7 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
         ...compact,
       }}
     >
-      {/* 头部 */}
+      {/* 头部：基本信息（固定在最上） */}
       <div
         className="border-b border-gray-900 pb-4 mb-4 flex justify-between items-end"
         style={isCompact ? { paddingBottom: '8px', marginBottom: '8px' } : {}}
@@ -59,108 +169,8 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
         )}
       </div>
 
-      {/* 个人优势 */}
-      {data.summary && (
-        <div className="mb-4" style={isCompact ? { marginBottom: '8px' } : {}}>
-          <h2
-            className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black"
-            style={isCompact ? { fontSize: '15px', marginBottom: '4px' } : {}}
-          >
-            个人优势
-          </h2>
-          <div className="text-[13px] leading-relaxed">
-            {renderDetails(data.summary, 'sum')}
-          </div>
-        </div>
-      )}
-
-      {/* 工作经历 */}
-      {data.experience.length > 0 && (
-        <div className="mb-4" style={isCompact ? { marginBottom: '8px' } : {}}>
-          <h2
-            className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black"
-            style={isCompact ? { fontSize: '15px', marginBottom: '4px' } : {}}
-          >
-            工作经历
-          </h2>
-          {data.experience.map((exp) => (
-            <div key={exp.id} className="mb-3" style={isCompact ? { marginBottom: '6px' } : {}}>
-              <div className="flex justify-between items-baseline font-bold text-[14px] mb-1">
-                <span>
-                  {exp.company}
-                  {exp.role && <span className="font-normal text-gray-600 ml-2">{exp.role}</span>}
-                </span>
-                <span className="text-[13px] font-normal text-gray-600">{exp.time}</span>
-              </div>
-              <div className="text-[13px] leading-relaxed">
-                {renderDetails(exp.details, `exp-${exp.id}`)}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 项目经历 */}
-      {data.projects.length > 0 && (
-        <div className="mb-4" style={isCompact ? { marginBottom: '8px' } : {}}>
-          <h2
-            className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black"
-            style={isCompact ? { fontSize: '15px', marginBottom: '4px' } : {}}
-          >
-            项目经历
-          </h2>
-          {data.projects.map((proj) => (
-            <div key={proj.id} className="mb-3" style={isCompact ? { marginBottom: '6px' } : {}}>
-              <div className="font-bold text-[14px] mb-1">
-                {renderInline(proj.name, `pn-${proj.id}`)}
-              </div>
-              <div className="text-[13px] leading-relaxed">
-                {renderDetails(proj.details, `pr-${proj.id}`)}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 教育背景 */}
-      {data.education.length > 0 && (
-        <div className="mb-4" style={isCompact ? { marginBottom: '8px' } : {}}>
-          <h2
-            className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black"
-            style={isCompact ? { fontSize: '15px', marginBottom: '4px' } : {}}
-          >
-            教育背景
-          </h2>
-          {data.education.map((edu) => (
-            <div key={edu.id} className="flex justify-between items-baseline mb-1 mt-2">
-              <span className="font-bold text-[14px]">
-                {renderInline(edu.school, `es-${edu.id}`)}
-              </span>
-              <span className="text-[13px]">{edu.degree}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 技能 */}
-      {data.skills.length > 0 && (
-        <div className="mb-4" style={isCompact ? { marginBottom: '8px' } : {}}>
-          <h2
-            className="text-lg font-bold border-b border-gray-400 mb-2 pb-1 text-black"
-            style={isCompact ? { fontSize: '15px', marginBottom: '4px' } : {}}
-          >
-            技能
-          </h2>
-          <div className="text-[13px] leading-relaxed">
-            {data.skills.map((skill) => (
-              <div key={skill.id} className="mb-1" style={isCompact ? { marginBottom: '2px' } : {}}>
-                <span className="font-bold mr-2">{renderInline(skill.category, `sc-${skill.id}`)}：</span>
-                <span>{renderInline(skill.details, `sd-${skill.id}`)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 按 sectionOrder 顺序渲染各 section */}
+      {order.map(renderSection)}
     </div>
   );
 });

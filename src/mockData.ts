@@ -82,5 +82,6 @@ export const mockResumeData: ResumeData = {
       category: "AI 工具",
       details: "AI 文案生成、运营方案搭建、数据处理辅助、物料创意生成、知识库整理"
     }
-  ]
+  ],
+  sectionOrder: ['summary', 'experience', 'projects', 'education', 'skills'],
 };

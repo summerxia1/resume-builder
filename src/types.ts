@@ -1,3 +1,5 @@
+export type SectionType = 'summary' | 'experience' | 'projects' | 'education' | 'skills';
+
 export interface Experience {
   id: string;
   company: string;
@@ -36,4 +38,9 @@ export interface ResumeData {
   projects: Project[];
   education: Education[];
   skills: Skill[];
+  /**
+   * 按 markdown 出现顺序排列的 section 列表。
+   * 预览组件会按这个顺序渲染各个区块。
+   */
+  sectionOrder: SectionType[];
 }

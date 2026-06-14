@@ -43,4 +43,6 @@ for (const path of files) {
   data.skills.forEach((s, i) => {
     console.log(`  ${i + 1}. ${s.category}: ${s.details}`);
   });
+  console.log('---');
+  console.log('【Section 顺序】', data.sectionOrder.join(' → '));
 }
