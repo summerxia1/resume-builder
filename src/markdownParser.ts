@@ -26,11 +26,51 @@ const TIME_REGEX = /(\d{4}[.年]?\d{0,2}[月]?[-—–~]\s*\d{0,4}[年月日至�
 
 type Section = 'header' | 'summary' | 'experience' | 'projects' | 'education' | 'skills' | 'unknown';
 
+/**
+ * 判断加粗行是否是「标签：」格式（如 "**背景：**"、"**亮点：**"）
+ * 这种应该作为内容一部分，不是新的项目/经历标题
+ */
+function isBoldLabel(text: string): boolean {
+  // 去掉首尾 ** 后的纯文本
+  const cleaned = text.replace(/^\*\*|\*\*$/g, '').trim();
+  // 短文本 + 冒号结尾，如 "背景：" "亮点：" "结果：" "项目成果："
+  if (cleaned.length <= 20 && /[：:]\s*$/.test(cleaned)) return true;
+  return false;
+}
+
+/**
+ * 解析一行是否为技能条目（支持 - 前缀或裸文本）
+ */
+function parseSkillLine(line: string): { category: string; details: string } | null {
+  let cleaned = line.replace(/^-\s*/, '').trim();
+  if (!cleaned) return null;
+  // 忽略 markdown 标签行（如 #求职/得到）和链接
+  if (cleaned.startsWith('#') || cleaned.startsWith('[')) return null;
+  // 清理残留的 ** 标记
+  cleaned = cleaned.replace(/\*\*/g, '').trim();
+  if (!cleaned) return null;
+  // 去掉行尾的标点
+  if (/[：:]\s*$/.test(cleaned)) {
+    cleaned = cleaned.replace(/[：:]\s*$/, '').trim();
+    if (!cleaned) return null;
+    return { category: cleaned, details: '（暂无）' };
+  }
+  // 找第一个 ：或 :
+  const idx = cleaned.search(/[：:]/);
+  if (idx > 0) {
+    return {
+      category: cleaned.substring(0, idx).trim(),
+      details: cleaned.substring(idx + 1).trim() || '（暂无）',
+    };
+  }
+  return { category: '技能', details: cleaned };
+}
+
 export function parseMarkdownToResume(md: string): ResumeData {
   const lines = md.split(/\r?\n/);
   const data = emptyData();
 
-  // 提取姓名 (第一个 # 标题)
+  // 提取姓名
   for (const line of lines) {
     if (line.startsWith('# ')) {
       data.name = line.replace(/^#\s+/, '').trim();
@@ -50,27 +90,33 @@ export function parseMarkdownToResume(md: string): ResumeData {
 
     if (section === 'header') {
       for (const line of text.split('\n')) {
-        let m: RegExpMatchArray | null;
-        if ((m = line.match(/求职意向[：:]\s*(.+)/))) {
-          data.intent = m[1].split(/[|｜]/)[0].trim();
-        } else if ((m = line.match(/电话[：:]\s*(\S+)/))) {
-          data.phone = m[1].replace(/[|｜].*/, '').trim();
-        } else if ((m = line.match(/邮箱[：:]\s*(\S+)/))) {
-          data.email = m[1].replace(/[|｜].*/, '').trim();
-        } else if ((m = line.match(/城市[：:]\s*(\S+)/))) {
-          data.city = m[1].trim();
-        } else if (/^[0-9]+岁$/.test(line.trim())) {
-          // 跳过年龄行
+        // 求职意向：提取第一个分隔符前的内容
+        const intentM = line.match(/求职意向[：:]\s*(.+)/);
+        if (intentM) {
+          data.intent = intentM[1].split(/[|｜\n]/)[0].trim();
+        }
+        // 电话：取第一个非空白非分隔符段
+        const phoneM = line.match(/电话[：:]\s*([^|｜\s]+)/);
+        if (phoneM) {
+          data.phone = phoneM[1].trim();
+        }
+        // 邮箱：取第一个非空白非分隔符段
+        const emailM = line.match(/邮箱[：:]\s*([^|｜\s]+)/);
+        if (emailM) {
+          data.email = emailM[1].trim();
+        }
+        // 城市：取第一个非空白非分隔符段
+        const cityM = line.match(/城市[：:]\s*([^|｜\s]+)/);
+        if (cityM) {
+          data.city = cityM[1].trim();
         }
       }
-    } else if (section === 'summary' && !data.summary) {
-      data.summary = text;
+    } else if (section === 'summary') {
+      data.summary = data.summary ? data.summary + '\n' + text : text;
     } else if (section === 'experience' && currentExp) {
       currentExp.details = currentExp.details ? currentExp.details + '\n' + text : text;
     } else if (section === 'projects' && currentProj) {
       currentProj.details = currentProj.details ? currentProj.details + '\n' + text : text;
-    } else if (section === 'summary' && data.summary) {
-      data.summary += '\n' + text;
     }
   };
 
@@ -81,25 +127,19 @@ export function parseMarkdownToResume(md: string): ResumeData {
     if (line.startsWith('## ')) {
       flush();
       const name = line.replace(/^##\s+/, '').trim();
+      // 识别 section 类型（注意：项目优先级要高于经历，因为 "## 项目经历" 包含"经历"）
       if (/个人优势|个人总结|个人简介|优势|总结|简介/.test(name)) {
         section = 'summary';
-        currentExp = null;
-        currentProj = null;
-      } else if (/工作|经历/.test(name)) {
-        section = 'experience';
         currentExp = null;
         currentProj = null;
       } else if (/项目|project|核心项目/i.test(name)) {
         section = 'projects';
         currentExp = null;
-        // 把"核心项目1 xxx"中的 xxx 作为项目名（如有）
-        const projName = name.replace(/^核心项目\d*[\s：:]*/, '').trim();
-        if (projName && projName !== name) {
-          currentProj = { id: genId('proj'), name: projName, details: '' };
-          data.projects.push(currentProj);
-        } else {
-          currentProj = null;
-        }
+        currentProj = null;
+      } else if (/工作/.test(name)) {
+        section = 'experience';
+        currentExp = null;
+        currentProj = null;
       } else if (/教育|学历|毕业/.test(name)) {
         section = 'education';
         currentExp = null;
@@ -113,12 +153,22 @@ export function parseMarkdownToResume(md: string): ResumeData {
       }
     } else if (line.startsWith('**') && section === 'experience') {
       flush();
-      // 兼容 "** text" (缺少结束 **) 的情况
-      let text = line.replace(/^\*\*|\*\*$/g, '').trim();
-      if (text.endsWith('**')) text = text.slice(0, -2).trim();
+      // 去掉首尾的 ** 标记（保留中间的）
+      let text = line;
+      if (text.startsWith('**')) text = text.substring(2);
+      text = text.replace(/\*+\s*$/, '').trim();
+
+      // 如果是 "**标签：**" 格式，作为内容累加
+      if (isBoldLabel(text)) {
+        buffer.push(text);
+        continue;
+      }
+
       const tm = text.match(TIME_REGEX);
       const time = tm ? tm[0] : '';
-      const nameText = tm ? text.replace(TIME_REGEX, '').trim() : text;
+      let nameText = tm ? text.replace(TIME_REGEX, '').trim() : text;
+      // 提取时间后清理残留的 **（如 "公司**  时间" 提取时间后剩 "公司**"）
+      nameText = nameText.replace(/\*+/g, '').trim();
       const parts = nameText.split(/[｜|]/);
       currentExp = {
         id: genId('exp'),
@@ -130,11 +180,20 @@ export function parseMarkdownToResume(md: string): ResumeData {
       data.experience.push(currentExp);
     } else if (line.startsWith('**') && section === 'projects') {
       flush();
-      let text = line.replace(/^\*\*|\*\*$/g, '').trim();
-      if (text.endsWith('**')) text = text.slice(0, -2).trim();
+      let text = line;
+      if (text.startsWith('**')) text = text.substring(2);
+      text = text.replace(/\*+\s*$/, '').trim();
+
+      // "**标签：**" 格式 → 作为内容
+      if (isBoldLabel(text)) {
+        buffer.push(text);
+        continue;
+      }
+
       const tm = text.match(TIME_REGEX);
       const time = tm ? tm[0] : '';
-      const name = tm ? text.replace(TIME_REGEX, '').trim() : text;
+      let name = tm ? text.replace(TIME_REGEX, '').trim() : text;
+      name = name.replace(/\*+/g, '').trim();
       currentProj = {
         id: genId('proj'),
         name,
@@ -143,48 +202,42 @@ export function parseMarkdownToResume(md: string): ResumeData {
       data.projects.push(currentProj);
     } else if (line.startsWith('**') && section === 'education') {
       flush();
-      let text = line.replace(/^\*\*|\*\*$/g, '').trim();
-      if (text.endsWith('**')) text = text.slice(0, -2).trim();
+      let text = line;
+      if (text.startsWith('**')) text = text.substring(2);
+      text = text.replace(/\*+\s*$/, '').trim();
       const parts = text.split(/[｜|]/);
       data.education.push({
         id: genId('edu'),
-        school: parts[0].trim(),
-        degree: parts.slice(1).join(' ').trim() || text,
+        school: parts[0].trim().replace(/\*+/g, ''),
+        degree: parts.slice(1).join(' ').trim().replace(/\*+/g, '') || text.replace(/\*+/g, ''),
       });
-    } else if (line.startsWith('-') && section === 'skills') {
-      flush();
-      const text = line.replace(/^-\s*/, '').trim();
-      if (!text) continue;
-      if (text.includes('：') || text.includes(':')) {
-        const idx = text.search(/[：:]/);
-        const cat = text.substring(0, idx).trim();
-        const det = text.substring(idx + 1).trim();
+    } else if (section === 'skills' && trimmed) {
+      // 技能行：支持 "- xxx" 或 "xxx" 两种格式
+      const skill = parseSkillLine(trimmed);
+      if (skill) {
+        flush(); // 先 flush 上一段（如果有）
         data.skills.push({
           id: genId('skill'),
-          category: cat,
-          details: det || '（暂无）',
+          category: skill.category,
+          details: skill.details,
         });
       } else {
-        data.skills.push({
-          id: genId('skill'),
-          category: '技能',
-          details: text,
-        });
+        buffer.push(trimmed);
       }
     } else if (trimmed) {
       buffer.push(line);
     } else {
+      // 空行 - flush
       flush();
     }
   }
   flush();
 
-  // 兜底：summary 为空时，提取所有未匹配的要点
   return data;
 }
 
 export interface ResumeFile {
-  name: string; // 文件名（含 .md 后缀）
+  name: string;
   displayName: string;
   content: string;
   data: ResumeData;

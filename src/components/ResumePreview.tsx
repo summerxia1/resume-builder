@@ -1,32 +1,18 @@
 import React from 'react';
 import type { ResumeData } from '../types';
+import { renderDetails, renderInline } from '../markdownRender';
 
 interface Props {
   data: ResumeData;
-  compactLevel?: number; // 0=正常, 1-4=压缩
+  compactLevel?: number;
 }
 
-// 不同压缩等级对应的样式（font-size, line-height, padding, gap）
 const COMPACT_STYLES: Record<number, React.CSSProperties> = {
-  0: {
-    // 原始尺寸
-  },
-  1: {
-    fontSize: '12.5px',
-    lineHeight: '1.45',
-  },
-  2: {
-    fontSize: '12px',
-    lineHeight: '1.35',
-  },
-  3: {
-    fontSize: '11.5px',
-    lineHeight: '1.25',
-  },
-  4: {
-    fontSize: '11px',
-    lineHeight: '1.18',
-  },
+  0: {},
+  1: { fontSize: '12.5px', lineHeight: '1.45' },
+  2: { fontSize: '12px', lineHeight: '1.35' },
+  3: { fontSize: '11.5px', lineHeight: '1.25' },
+  4: { fontSize: '11px', lineHeight: '1.18' },
 };
 
 export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, compactLevel = 0 }, ref) => {
@@ -42,7 +28,7 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
         ...compact,
       }}
     >
-      {/* 头部：基本信息 */}
+      {/* 头部 */}
       <div
         className="border-b border-gray-900 pb-4 mb-4 flex justify-between items-end"
         style={isCompact ? { paddingBottom: '8px', marginBottom: '8px' } : {}}
@@ -54,12 +40,12 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
           >
             {data.name}
           </h1>
-          <div className="text-sm font-medium text-gray-800">求职意向：{data.intent}</div>
+          {data.intent && <div className="text-sm font-medium text-gray-800">求职意向：{data.intent}</div>}
           <div className="text-sm text-gray-600 mt-1 flex gap-3 flex-wrap">
             {data.phone && <span>电话：{data.phone}</span>}
-            {data.email && <span>|</span>}
+            {data.phone && data.email && <span>|</span>}
             {data.email && <span>邮箱：{data.email}</span>}
-            {data.city && <span>|</span>}
+            {(data.phone || data.email) && data.city && <span>|</span>}
             {data.city && <span>城市：{data.city}</span>}
           </div>
         </div>
@@ -82,8 +68,8 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
           >
             个人优势
           </h2>
-          <div className="text-[13px] leading-relaxed whitespace-pre-wrap mt-2">
-            {data.summary}
+          <div className="text-[13px] leading-relaxed">
+            {renderDetails(data.summary, 'sum')}
           </div>
         </div>
       )}
@@ -101,13 +87,13 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
             <div key={exp.id} className="mb-3" style={isCompact ? { marginBottom: '6px' } : {}}>
               <div className="flex justify-between items-baseline font-bold text-[14px] mb-1">
                 <span>
-                  {exp.company}{' '}
+                  {exp.company}
                   {exp.role && <span className="font-normal text-gray-600 ml-2">{exp.role}</span>}
                 </span>
                 <span className="text-[13px] font-normal text-gray-600">{exp.time}</span>
               </div>
-              <div className="text-[13px] leading-relaxed whitespace-pre-wrap mt-1">
-                {exp.details}
+              <div className="text-[13px] leading-relaxed">
+                {renderDetails(exp.details, `exp-${exp.id}`)}
               </div>
             </div>
           ))}
@@ -125,9 +111,11 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
           </h2>
           {data.projects.map((proj) => (
             <div key={proj.id} className="mb-3" style={isCompact ? { marginBottom: '6px' } : {}}>
-              <div className="font-bold text-[14px] mb-1">{proj.name}</div>
-              <div className="text-[13px] leading-relaxed whitespace-pre-wrap mt-1">
-                {proj.details}
+              <div className="font-bold text-[14px] mb-1">
+                {renderInline(proj.name, `pn-${proj.id}`)}
+              </div>
+              <div className="text-[13px] leading-relaxed">
+                {renderDetails(proj.details, `pr-${proj.id}`)}
               </div>
             </div>
           ))}
@@ -145,7 +133,9 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
           </h2>
           {data.education.map((edu) => (
             <div key={edu.id} className="flex justify-between items-baseline mb-1 mt-2">
-              <span className="font-bold text-[14px]">{edu.school}</span>
+              <span className="font-bold text-[14px]">
+                {renderInline(edu.school, `es-${edu.id}`)}
+              </span>
               <span className="text-[13px]">{edu.degree}</span>
             </div>
           ))}
@@ -161,11 +151,11 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
           >
             技能
           </h2>
-          <div className="text-[13px] leading-relaxed mt-2">
+          <div className="text-[13px] leading-relaxed">
             {data.skills.map((skill) => (
               <div key={skill.id} className="mb-1" style={isCompact ? { marginBottom: '2px' } : {}}>
-                <span className="font-bold mr-2">{skill.category}：</span>
-                <span>{skill.details}</span>
+                <span className="font-bold mr-2">{renderInline(skill.category, `sc-${skill.id}`)}：</span>
+                <span>{renderInline(skill.details, `sd-${skill.id}`)}</span>
               </div>
             ))}
           </div>
