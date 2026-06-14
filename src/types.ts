@@ -18,6 +18,7 @@ export interface Education {
   id: string;
   school: string;
   degree: string;
+  time: string;
 }
 
 export interface Skill {

@@ -36,7 +36,7 @@ for (const path of files) {
   console.log('---');
   console.log('【教育背景】共 ' + data.education.length + ' 条');
   data.education.forEach((e, i) => {
-    console.log(`  ${i + 1}. ${e.school} | ${e.degree}`);
+    console.log(`  ${i + 1}. ${e.school} | ${e.degree} | ${e.time || '(无时间)'}`);
   });
   console.log('---');
   console.log('【技能】共 ' + data.skills.length + ' 条');

@@ -29,7 +29,8 @@ function addToOrder(data: ResumeData, sec: SectionType) {
   }
 }
 
-const TIME_REGEX = /(\d{4}[.年]?\d{0,2}[月]?[-—–~]\s*\d{0,4}[年月日至今]*|\d{4}[.年]?\d{0,2}\s*[-—–]\s*\d{4}[.年]?\d{0,2}|至今)/;
+// 匹配时间段：支持 "2020.09-2023.06" / "2023.07-至今" / "2020-2024" / "2020年9月-2023年6月"
+const TIME_REGEX = /(\d{4}[.年]?\d{0,2}[月]?\s*[-—–~]\s*(?:至今|\d{4}[.年]?\d{0,2}[月]?))/;
 
 type Section = 'header' | 'summary' | 'experience' | 'projects' | 'education' | 'skills' | 'unknown';
 
@@ -218,26 +219,28 @@ export function parseMarkdownToResume(md: string): ResumeData {
       // 2) "**学校** - 学位" / "**学校** | 学位" / "**学校**｜学位"
       // 3) "学校 - 学位" （不带加粗）
       // 4) "- **学校** - 学位" （带 bullet）
+      // 5) "学校｜学位｜2020.09-2023.06" （带时间）
       flush();
       let text = trimmed.replace(/^-\s*/, '').replace(/\*+\s*$/, '').trim();
       // 去掉开头的加粗标记
       if (text.startsWith('**')) text = text.substring(2).trim();
-      // 去掉学校和学位之间的连接符
-      const parts = text.split(/\s*[-–—|｜]\s*/);
-      if (parts.length >= 2) {
-        data.education.push({
-          id: genId('edu'),
-          school: parts[0].trim().replace(/\*+/g, ''),
-          degree: parts.slice(1).join(' ').trim().replace(/\*+/g, '') || '（无）',
-        });
-      } else {
-        // 单独一行学校名
-        data.education.push({
-          id: genId('edu'),
-          school: text.replace(/\*+/g, ''),
-          degree: '（无）',
-        });
-      }
+
+      // 提取时间（如 "2020.09-2023.06"）
+      const tm = text.match(TIME_REGEX);
+      const time = tm ? tm[0] : '';
+      const withoutTime = tm ? text.replace(TIME_REGEX, '').trim() : text;
+
+      // 清理残留的 * 标记
+      const cleaned = withoutTime.replace(/\*+/g, '').trim();
+
+      // 分割学校和学位
+      const parts = cleaned.split(/\s*[-–—|｜]\s*/);
+      data.education.push({
+        id: genId('edu'),
+        school: parts[0]?.trim() || '（无）',
+        degree: parts.slice(1).join(' ').trim() || '（无）',
+        time,
+      });
     } else if (section === 'skills' && trimmed) {
       // 技能行：支持 "- xxx" 或 "xxx" 两种格式
       const skill = parseSkillLine(trimmed);

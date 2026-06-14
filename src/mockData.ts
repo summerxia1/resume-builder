@@ -58,12 +58,14 @@ export const mockResumeData: ResumeData = {
     {
       id: "edu-1",
       school: "首都经济贸易大学",
-      degree: "经济学硕士"
+      degree: "经济学硕士",
+      time: "2020.09-2023.06"
     },
     {
       id: "edu-2",
       school: "河北地质大学",
-      degree: "管理学本科"
+      degree: "管理学本科",
+      time: "2015.09-2019.06"
     }
   ],
   skills: [

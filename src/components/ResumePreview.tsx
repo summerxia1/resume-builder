@@ -91,11 +91,14 @@ export const ResumePreview = React.forwardRef<HTMLDivElement, Props>(({ data, co
               教育背景
             </h2>
             {data.education.map((edu) => (
-              <div key={edu.id} className="flex justify-between items-baseline mb-1 mt-2">
+              <div key={edu.id} className="flex justify-between items-baseline mb-1 mt-2 gap-3">
                 <span className="font-bold text-[14px]">
                   {renderInline(edu.school, `es-${edu.id}`)}
                 </span>
-                <span className="text-[13px]">{edu.degree}</span>
+                <span className="text-[13px] text-gray-700 flex items-baseline gap-2 flex-shrink-0">
+                  <span>{edu.degree}</span>
+                  {edu.time && <span className="text-gray-500">| {edu.time}</span>}
+                </span>
               </div>
             ))}
           </div>
