@@ -16,20 +16,19 @@ function App() {
   const [isOverflow, setIsOverflow] = useState(false);
   const [compactLevel, setCompactLevel] = useState(0);
   const [isCompacting, setIsCompacting] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
 
-  // 初始化加载简历文件
+  // 初始化加载简历文件（用虚拟模块，启动快）
   const loadFiles = useCallback(() => {
     const parsed = (resumeFiles as { name: string; content: string }[]).map((f) =>
       createResumeFile(f.name, f.content)
     );
     setFiles(parsed);
     if (parsed.length > 0 && !currentFileName) {
-      // 默认选中第一个
       setCurrentFileName(parsed[0].name);
       setData(parsed[0].data);
     } else if (currentFileName) {
-      // 保留当前选择，并刷新数据
       const cur = parsed.find((f) => f.name === currentFileName);
       if (cur) setData(cur.data);
     }
@@ -39,6 +38,38 @@ function App() {
     loadFiles();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** 手动刷新：实时从磁盘读取（绕过虚拟模块缓存） */
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const res = await fetch(`/api/resumes?t=${Date.now()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as { files: { name: string; content: string }[]; timestamp: number };
+      const parsed = json.files.map((f) => createResumeFile(f.name, f.content));
+      setFiles(parsed);
+      // 保留当前选择，并刷新数据
+      if (currentFileName) {
+        const cur = parsed.find((f) => f.name === currentFileName);
+        if (cur) {
+          setData(cur.data);
+        } else if (parsed.length > 0) {
+          // 当前文件不存在了，切换到第一个
+          setCurrentFileName(parsed[0].name);
+          setData(parsed[0].data);
+        }
+      } else if (parsed.length > 0) {
+        setCurrentFileName(parsed[0].name);
+        setData(parsed[0].data);
+      }
+    } catch (err) {
+      console.error('[refresh] 读取简历失败:', err);
+      alert('刷新失败：' + String(err));
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [currentFileName, isRefreshing]);
 
   const fileItems = useMemo(
     () => files.map((f) => ({ name: f.name, displayName: f.displayName })),
@@ -118,7 +149,8 @@ function App() {
           files={fileItems}
           current={currentFileName}
           onChange={handleFileChange}
-          onRefresh={loadFiles}
+          onRefresh={handleRefresh}
+          isRefreshing={isRefreshing}
         />
 
         <ResumeForm data={data} onChange={setData} />

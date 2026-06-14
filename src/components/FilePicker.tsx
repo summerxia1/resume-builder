@@ -11,9 +11,10 @@ interface Props {
   current: string;
   onChange: (name: string) => void;
   onRefresh: () => void;
+  isRefreshing?: boolean;
 }
 
-export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefresh }) => {
+export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefresh, isRefreshing = false }) => {
   const [open, setOpen] = useState(false);
   const currentFile = files.find((f) => f.name === current);
 
@@ -21,6 +22,14 @@ export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefres
     return (
       <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded p-3 mb-4">
         ⚠️ 未在「简历撰写」文件夹找到 .md 简历文件
+        <button
+          onClick={onRefresh}
+          disabled={isRefreshing}
+          className="ml-3 inline-flex items-center text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={`mr-1 ${isRefreshing ? 'animate-spin' : ''}`} />
+          刷新
+        </button>
       </div>
     );
   }
@@ -31,11 +40,12 @@ export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefres
         <label className="block text-sm font-medium text-gray-700">当前简历文件</label>
         <button
           onClick={onRefresh}
-          className="flex items-center text-xs text-gray-500 hover:text-gray-800"
+          disabled={isRefreshing}
+          className="flex items-center text-xs text-gray-500 hover:text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
           title="重新读取简历文件夹（编辑了 .md 后点此）"
         >
-          <RefreshCw size={12} className="mr-1" />
-          刷新
+          <RefreshCw size={12} className={`mr-1 ${isRefreshing ? 'animate-spin' : ''}`} />
+          {isRefreshing ? '刷新中...' : '刷新'}
         </button>
       </div>
       <div className="relative">

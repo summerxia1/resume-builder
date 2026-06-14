@@ -6,7 +6,29 @@ import path from 'path'
 // 「简历撰写」目录（绝对路径）
 const RESUME_DIR = '/Users/xiaxue/Nutstore Files/obsidian/简历相关/简历撰写'
 
-// 自定义 Vite 插件：在每次请求时读取简历目录下的 .md 文件内容
+/** 读取简历目录下的所有 .md 文件（每次调用都重新读盘） */
+function readResumeFiles(): { name: string; content: string; mtime: number }[] {
+  try {
+    if (!fs.existsSync(RESUME_DIR)) return []
+    return fs
+      .readdirSync(RESUME_DIR)
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => {
+        const fullPath = path.join(RESUME_DIR, f)
+        const stat = fs.statSync(fullPath)
+        return {
+          name: f,
+          content: fs.readFileSync(fullPath, 'utf-8'),
+          mtime: stat.mtimeMs,
+        }
+      })
+  } catch (err) {
+    console.error('[virtual-resumes] 读取简历目录失败:', err)
+    return []
+  }
+}
+
+// 自定义 Vite 插件：启动时读取简历文件 + 提供刷新端点
 function virtualResumeModule() {
   const virtualId = 'virtual:resumes'
   const resolvedId = '\0' + virtualId
@@ -18,22 +40,28 @@ function virtualResumeModule() {
     },
     load(id: string) {
       if (id !== resolvedId) return
-      // 实时读取磁盘（用户修改文件后，浏览器刷新即可看到最新内容）
-      let files: { name: string; content: string }[] = []
-      try {
-        if (fs.existsSync(RESUME_DIR)) {
-          files = fs
-            .readdirSync(RESUME_DIR)
-            .filter((f) => f.endsWith('.md'))
-            .map((f) => ({
-              name: f,
-              content: fs.readFileSync(path.join(RESUME_DIR, f), 'utf-8'),
-            }))
-        }
-      } catch (err) {
-        console.error('[virtual-resumes] 读取简历目录失败:', err)
-      }
+      const files = readResumeFiles().map(({ name, content }) => ({ name, content }))
       return `export const resumeFiles = ${JSON.stringify(files)};`
+    },
+    configureServer(server) {
+      // 监听简历目录的文件变更（用于将来支持 HMR）
+      server.watcher.add(RESUME_DIR)
+
+      // 提供一个 REST 端点用于「刷新」按钮 - 每次请求都实时读盘
+      server.middlewares.use('/api/resumes', (req, res, next) => {
+        if (req.method !== 'GET') return next()
+        try {
+          const files = readResumeFiles()
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.end(JSON.stringify({ files, timestamp: Date.now() }))
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: String(err) }))
+        }
+      })
     },
   }
 }
@@ -49,7 +77,6 @@ export default defineConfig({
         path.resolve(__dirname),
       ],
     },
-    // 监听简历目录的变更
     watch: {
       ignored: ['**/.git/**', '**/node_modules/**'],
     },
