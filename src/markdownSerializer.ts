@@ -14,13 +14,29 @@ export function serializeResumeToMarkdown(data: ResumeData): string {
 
   // 头部基本信息
   const headerParts: string[] = [];
-  if (data.intent) headerParts.push(`求职意向：${data.intent}`);
+  // 第一行：年龄 + 求职意向
+  const firstLineParts: string[] = [];
+  if (data.age) firstLineParts.push(`年龄${data.age}岁`);
+  if (data.intent) firstLineParts.push(`求职意向：${data.intent}`);
+  if (firstLineParts.length > 0) {
+    headerParts.push(firstLineParts.join(' | '));
+  }
+  // 第二行：电话/邮箱/城市
   const contactParts: string[] = [];
   if (data.phone) contactParts.push(`电话：${data.phone}`);
   if (data.email) contactParts.push(`邮箱：${data.email}`);
   if (data.city) contactParts.push(`城市：${data.city}`);
   if (contactParts.length > 0) {
     headerParts.push(contactParts.join(' | '));
+  }
+  // 第三行：个人社媒
+  if (data.socialMedia && data.socialMedia.length > 0) {
+    const socialParts = data.socialMedia
+      .filter((s) => s.url)
+      .map((s) => `[${s.label || '链接'}](${s.url})`);
+    if (socialParts.length > 0) {
+      headerParts.push(`个人社媒：${socialParts.join(' | ')}`);
+    }
   }
   if (headerParts.length > 0) {
     lines.push(headerParts.join('\n'));
@@ -72,8 +88,9 @@ export function serializeResumeToMarkdown(data: ResumeData): string {
 
     if (section === 'education') {
       for (const edu of data.education) {
+        const majorPart = edu.major ? `｜${edu.major}` : '';
         const timeStr = edu.time ? ` | ${edu.time}` : '';
-        lines.push(`${edu.school}｜${edu.degree}${timeStr}`);
+        lines.push(`${edu.school}${majorPart}｜${edu.degree}${timeStr}`);
       }
       lines.push('');
       continue;

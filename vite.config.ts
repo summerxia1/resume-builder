@@ -43,12 +43,12 @@ function virtualResumeModule() {
       const files = readResumeFiles().map(({ name, content }) => ({ name, content }))
       return `export const resumeFiles = ${JSON.stringify(files)};`
     },
-    configureServer(server) {
+    configureServer(server: any) {
       // 监听简历目录的文件变更（用于将来支持 HMR）
       server.watcher.add(RESUME_DIR)
 
       // 提供一个 REST 端点用于「刷新」按钮 - 每次请求都实时读盘
-      server.middlewares.use('/api/resumes', (req, res, next) => {
+      server.middlewares.use('/api/resumes', (req: any, res: any, next: any) => {
         if (req.method !== 'GET') return next()
         try {
           const files = readResumeFiles()
@@ -64,10 +64,10 @@ function virtualResumeModule() {
       })
 
       // 提供一个 REST 端点用于「更新到源文件」按钮 - 写入 .md 文件到磁盘
-      server.middlewares.use('/api/resumes/save', (req, res, next) => {
+      server.middlewares.use('/api/resumes/save', (req: any, res: any, next: any) => {
         if (req.method !== 'POST') return next()
         let body = ''
-        req.on('data', (chunk) => {
+        req.on('data', (chunk: any) => {
           body += chunk
           // 防御：限制 body 大小（1MB）
           if (body.length > 1024 * 1024) {
@@ -100,10 +100,28 @@ function virtualResumeModule() {
               res.end(JSON.stringify({ error: '禁止访问该路径' }))
               return
             }
-            fs.writeFileSync(resolvedPath, payload.content, 'utf-8')
+            // 写盘前自动备份到 *.md.bak；写失败时回滚
+            // 防止序列化器 bug / 误操作 / 磁盘满 等场景永久破坏源文件
+            let backup: string | null = null
+            if (fs.existsSync(resolvedPath)) {
+              backup = resolvedPath + '.bak'
+              fs.copyFileSync(resolvedPath, backup)
+            }
+            try {
+              fs.writeFileSync(resolvedPath, payload.content, 'utf-8')
+            } catch (writeErr) {
+              if (backup && fs.existsSync(backup)) {
+                try {
+                  fs.copyFileSync(backup, resolvedPath)
+                } catch {
+                  /* 回滚也失败就让外层 catch 报 */
+                }
+              }
+              throw writeErr
+            }
             res.setHeader('Content-Type', 'application/json')
             res.setHeader('Access-Control-Allow-Origin', '*')
-            res.end(JSON.stringify({ ok: true, name: payload.name, size: payload.content.length }))
+            res.end(JSON.stringify({ ok: true, name: payload.name, size: payload.content.length, backup }))
           } catch (err) {
             res.statusCode = 500
             res.setHeader('Content-Type', 'application/json')
