@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileText, RefreshCw, ChevronDown } from 'lucide-react';
+import { FileText, RefreshCw, ChevronDown, Save } from 'lucide-react';
 
 interface FileItem {
   name: string;
@@ -11,10 +11,12 @@ interface Props {
   current: string;
   onChange: (name: string) => void;
   onRefresh: () => void;
+  onSave?: () => void;
   isRefreshing?: boolean;
+  isSaving?: boolean;
 }
 
-export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefresh, isRefreshing = false }) => {
+export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefresh, onSave, isRefreshing = false, isSaving = false }) => {
   const [open, setOpen] = useState(false);
   const currentFile = files.find((f) => f.name === current);
 
@@ -36,18 +38,31 @@ export const FilePicker: React.FC<Props> = ({ files, current, onChange, onRefres
 
   return (
     <div className="bg-white p-4 rounded-lg shadow-sm mb-4">
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex items-center justify-between mb-2 gap-2">
         <label className="block text-sm font-medium text-gray-700">当前简历文件</label>
-        <button
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          className="flex items-center text-xs text-gray-500 hover:text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
-          title="重新读取简历文件夹（编辑了 .md 后点此）"
-        >
-          <RefreshCw size={12} className={`mr-1 ${isRefreshing ? 'animate-spin' : ''}`} />
-          {isRefreshing ? '刷新中...' : '刷新'}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="flex items-center text-xs text-gray-500 hover:text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
+            title="重新读取简历文件夹（编辑了 .md 后点此）"
+          >
+            <RefreshCw size={12} className={`mr-1 ${isRefreshing ? 'animate-spin' : ''}`} />
+            {isRefreshing ? '刷新中...' : '刷新'}
+          </button>
+        </div>
       </div>
+
+      {/* 「更新到源文件」按钮 - 醒目蓝色，放顶部 */}
+      <button
+        onClick={onSave}
+        disabled={!current || isSaving}
+        className="w-full flex items-center justify-center bg-blue-600 text-white text-sm font-medium px-3 py-2 rounded hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors mb-3"
+        title="把当前编辑的内容写回 Obsidian 的源 .md 文件"
+      >
+        <Save size={14} className={`mr-2 ${isSaving ? 'animate-pulse' : ''}`} />
+        {isSaving ? '正在同步到 Obsidian...' : (current ? `更新到源文件：${current}` : '请先选择简历文件')}
+      </button>
       <div className="relative">
         <button
           onClick={() => setOpen(!open)}

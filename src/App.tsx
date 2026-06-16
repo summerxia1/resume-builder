@@ -5,6 +5,7 @@ import { Download, AlertCircle, Wand2, RotateCcw } from 'lucide-react';
 import { resumeFiles } from 'virtual:resumes';
 import { mockResumeData } from './mockData';
 import { createResumeFile, type ResumeFile } from './markdownParser';
+import { serializeResumeToMarkdown } from './markdownSerializer';
 import { ResumeForm } from './components/ResumeForm';
 import { ResumePreview } from './components/ResumePreview';
 import { FilePicker } from './components/FilePicker';
@@ -17,6 +18,7 @@ function App() {
   const [compactLevel, setCompactLevel] = useState(0);
   const [isCompacting, setIsCompacting] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
 
   // 初始化加载简历文件（用虚拟模块，启动快）
@@ -70,6 +72,42 @@ function App() {
       setIsRefreshing(false);
     }
   }, [currentFileName, isRefreshing]);
+
+  /** 「更新到源文件」：把当前表单数据序列化后写回 Obsidian 的 .md 文件 */
+  const handleSave = useCallback(async () => {
+    if (!currentFileName) {
+      alert('请先在文件选择器中选择一个简历文件');
+      return;
+    }
+    if (isSaving) return;
+    const ok = confirm(
+      `确认将当前编辑的内容覆盖到源文件「${currentFileName}」？\n\n` +
+      `此操作会修改 Obsidian 中的源 .md 文件，刷新页面后仍可恢复。`
+    );
+    if (!ok) return;
+
+    setIsSaving(true);
+    try {
+      const content = serializeResumeToMarkdown(data);
+      const res = await fetch('/api/resumes/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: currentFileName, content }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      const json = (await res.json()) as { ok: boolean; name: string; size: number };
+      console.log('[save] 写入成功', json);
+      alert(`✅ 已同步到源文件「${currentFileName}」\n大小：${json.size} 字符`);
+    } catch (err) {
+      console.error('[save] 失败:', err);
+      alert('❌ 保存失败：' + String(err));
+    } finally {
+      setIsSaving(false);
+    }
+  }, [currentFileName, data, isSaving]);
 
   const fileItems = useMemo(
     () => files.map((f) => ({ name: f.name, displayName: f.displayName })),
@@ -150,7 +188,9 @@ function App() {
           current={currentFileName}
           onChange={handleFileChange}
           onRefresh={handleRefresh}
+          onSave={handleSave}
           isRefreshing={isRefreshing}
+          isSaving={isSaving}
         />
 
         <ResumeForm data={data} onChange={setData} />

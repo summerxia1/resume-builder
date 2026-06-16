@@ -62,6 +62,55 @@ function virtualResumeModule() {
           res.end(JSON.stringify({ error: String(err) }))
         }
       })
+
+      // 提供一个 REST 端点用于「更新到源文件」按钮 - 写入 .md 文件到磁盘
+      server.middlewares.use('/api/resumes/save', (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        let body = ''
+        req.on('data', (chunk) => {
+          body += chunk
+          // 防御：限制 body 大小（1MB）
+          if (body.length > 1024 * 1024) {
+            res.statusCode = 413
+            res.end(JSON.stringify({ error: 'Payload too large' }))
+            req.destroy()
+          }
+        })
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(body) as { name?: string; content?: string }
+            if (!payload.name || typeof payload.content !== 'string') {
+              res.statusCode = 400
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: '缺少 name 或 content 字段' }))
+              return
+            }
+            // 防止路径遍历攻击：只允许 .md 文件，且必须在 RESUME_DIR 内
+            if (!/^[\w\u4e00-\u9fa5\-\s\.\(\)（）]+\.md$/.test(payload.name)) {
+              res.statusCode = 400
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: '文件名不合法' }))
+              return
+            }
+            const filePath = path.join(RESUME_DIR, payload.name)
+            const resolvedPath = path.resolve(filePath)
+            if (!resolvedPath.startsWith(path.resolve(RESUME_DIR) + path.sep) && resolvedPath !== path.resolve(RESUME_DIR)) {
+              res.statusCode = 403
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: '禁止访问该路径' }))
+              return
+            }
+            fs.writeFileSync(resolvedPath, payload.content, 'utf-8')
+            res.setHeader('Content-Type', 'application/json')
+            res.setHeader('Access-Control-Allow-Origin', '*')
+            res.end(JSON.stringify({ ok: true, name: payload.name, size: payload.content.length }))
+          } catch (err) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: String(err) }))
+          }
+        })
+      })
     },
   }
 }
