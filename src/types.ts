@@ -17,6 +17,7 @@ export interface Project {
 export interface Education {
   id: string;
   school: string;
+  major: string;
   degree: string;
   time: string;
 }
@@ -27,13 +28,21 @@ export interface Skill {
   details: string;
 }
 
+export interface SocialLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
 export interface ResumeData {
   name: string;
+  age: string;
   intent: string;
   phone: string;
   email: string;
   city: string;
   avatar: string;
+  socialMedia: SocialLink[];
   summary: string;
   experience: Experience[];
   projects: Project[];

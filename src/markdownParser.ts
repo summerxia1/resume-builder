@@ -1,4 +1,4 @@
-import type { ResumeData, Experience, Project, Education, Skill, SectionType } from './types';
+import type { ResumeData, Experience, Project, SectionType } from './types';
 
 let idCounter = 0;
 function genId(prefix: string) {
@@ -9,11 +9,13 @@ function genId(prefix: string) {
 function emptyData(name = ''): ResumeData {
   return {
     name,
+    age: '',
     intent: '',
     phone: '',
     email: '',
     city: '',
     avatar: '',
+    socialMedia: [],
     summary: '',
     experience: [],
     projects: [],
@@ -44,6 +46,25 @@ function isBoldLabel(text: string): boolean {
   // 短文本 + 冒号结尾，如 "背景：" "亮点：" "结果：" "项目成果："
   if (cleaned.length <= 20 && /[：:]\s*$/.test(cleaned)) return true;
   return false;
+}
+
+/**
+ * 根据 URL 推断社媒标签名
+ */
+function inferSocialLabel(url: string): string {
+  const u = url.toLowerCase();
+  if (/xhslink|xiaohongshu|小红书/.test(u)) return '小红书';
+  if (/weibo\.com/.test(u)) return '微博';
+  if (/weixin|mp\.weixin|微信/.test(u)) return '微信';
+  if (/github\.com/.test(u)) return 'GitHub';
+  if (/linkedin\.com/.test(u)) return 'LinkedIn';
+  if (/zhihu\.com/.test(u)) return '知乎';
+  if (/bilibili\.com|b23\.tv/.test(u)) return 'B站';
+  if (/douyin\.com/.test(u)) return '抖音';
+  if (/jike\.community|okjike/.test(u)) return '即刻';
+  if (/douban\.com/.test(u)) return '豆瓣';
+  if (/twitter\.com|x\.com/.test(u)) return 'X';
+  return '链接';
 }
 
 /**
@@ -98,10 +119,22 @@ export function parseMarkdownToResume(md: string): ResumeData {
 
     if (section === 'header') {
       for (const line of text.split('\n')) {
-        // 求职意向：提取第一个分隔符前的内容
+        // 求职意向：优先匹配「求职意向：xxx」；未匹配时智能识别常见求职状态
         const intentM = line.match(/求职意向[：:]\s*(.+)/);
         if (intentM) {
           data.intent = intentM[1].split(/[|｜\n]/)[0].trim();
+        } else if (!data.intent) {
+          // 1) 完整的 "在职，正在找工作" / "在职, 看新机会" 等组合
+          const employedStatus = line.match(/(在职[，,][^|｜\n]+)/);
+          if (employedStatus) {
+            data.intent = employedStatus[1].trim();
+          } else {
+            // 2) 简短的求职状态词
+            const shortStatus = line.match(/(求职中|找工作中|正在找工作|看新机会|看机会|在职)/);
+            if (shortStatus) {
+              data.intent = shortStatus[1];
+            }
+          }
         }
         // 电话：取第一个非空白非分隔符段
         const phoneM = line.match(/电话[：:]\s*([^|｜\s]+)/);
@@ -118,6 +151,54 @@ export function parseMarkdownToResume(md: string): ResumeData {
         if (cityM) {
           data.city = cityM[1].trim();
         }
+        // 年龄：智能识别「年龄：28」/「年龄28岁」/「28岁」等格式
+        let ageM = line.match(/年龄[：:]\s*(\d{1,3})/);
+        if (!ageM) ageM = line.match(/年龄\s*(\d{1,3})\s*岁?/);
+        if (!ageM) ageM = line.match(/(\d{1,3})\s*岁/);
+        if (ageM) data.age = ageM[1];
+        // 个人社媒：支持「个人社媒：url」/「社媒：url」/「小红书：url」等
+        // 多个社媒可在同一行用 | 或换行分隔
+        const socialM = line.match(/(?:个人社媒|社媒|社交媒体)[：:]\s*(.+)/);
+        if (socialM) {
+          // 按 | 或 全角｜ 分割多个
+          const parts = socialM[1].split(/\s*[|｜]\s*/).filter(Boolean);
+          for (const part of parts) {
+            // 提取 URL（兼容 markdown 链接 [text](url)）
+            const linkM = part.match(/\[([^\]]+)\]\(([^)]+)\)/);
+            const rawUrlM = part.match(/https?:\/\/\S+/);
+            const url = linkM ? linkM[2] : rawUrlM ? rawUrlM[0] : part.trim();
+            // label 优先用 markdown 文本，否则从 host 推断
+            const label = linkM ? linkM[1] : inferSocialLabel(url);
+            if (url && !data.socialMedia.some((s) => s.url === url)) {
+              data.socialMedia.push({ id: genId('social'), label, url });
+            }
+          }
+        } else {
+          // 兼容多种写法：
+          //   「小红书：url」/「我的小红书：url」/「小红书主页：url」/「小红书链接：url」/「小红书作品：url」/「微信公众号：url」/「github：url」/「B 站：url」…
+          const namedSocial = line.match(
+            /(?:我的\s*)?(小红书|微博|微信|公众号|github|linkedin|知乎|b站|bilibili|抖音|视频号|即刻|豆瓣|twitter|x\.com)(?:主页|链接|作品|账号|空间|二维码|qr|码)?[：:]\s*(\S+)/i
+          );
+          if (namedSocial) {
+            const platform = namedSocial[1].toLowerCase();
+            // 平台名标准化
+            let label: string;
+            if (platform === 'b站' || platform === 'bilibili') label = 'B站';
+            else if (platform === 'x.com' || platform === 'twitter') label = 'X';
+            else if (platform === 'github') label = 'GitHub';
+            else if (platform === 'linkedin') label = 'LinkedIn';
+            else if (platform === 'weibo') label = '微博';
+            else if (platform === '公众号') label = '微信公众号';
+            else label = namedSocial[1];
+
+            const raw = namedSocial[2];
+            const linkM = raw.match(/\[([^\]]+)\]\(([^)]+)\)/);
+            const url = linkM ? linkM[2] : raw;
+            if (!data.socialMedia.some((s) => s.url === url)) {
+              data.socialMedia.push({ id: genId('social'), label, url });
+            }
+          }
+        }
       }
     } else if (section === 'summary') {
       data.summary = data.summary ? data.summary + '\n' + text : text;
@@ -128,9 +209,8 @@ export function parseMarkdownToResume(md: string): ResumeData {
     }
   };
 
-  for (const raw of lines) {
-    const line = raw;
-    const trimmed = raw.trim();
+  for (const line of lines) {
+    const trimmed = line.trim();
 
     if (line.startsWith('## ')) {
       flush();
@@ -193,13 +273,21 @@ export function parseMarkdownToResume(md: string): ResumeData {
       data.experience.push(currentExp);
     } else if (line.startsWith('**') && section === 'projects') {
       flush();
+      // 区分 "**项目名**"（行末是 **）和 "**标签：** 内容"（** 在行中）
+      // 后者应该作为项目内容（bold label 段首），不是新项目
+      const isHeaderAtLineEnd = line.trimEnd().endsWith('**');
+      if (!isHeaderAtLineEnd) {
+        buffer.push(line);
+        continue;
+      }
+
       let text = line;
       if (text.startsWith('**')) text = text.substring(2);
       text = text.replace(/\*+\s*$/, '').trim();
 
-      // "**标签：**" 格式 → 作为内容
+      // "**标签：**" 格式（极短标签）→ 作为内容
       if (isBoldLabel(text)) {
-        buffer.push(text);
+        buffer.push(line);
         continue;
       }
 
@@ -220,6 +308,8 @@ export function parseMarkdownToResume(md: string): ResumeData {
       // 3) "学校 - 学位" （不带加粗）
       // 4) "- **学校** - 学位" （带 bullet）
       // 5) "学校｜学位｜2020.09-2023.06" （带时间）
+      // 6) "学校｜专业｜学位｜时间" （新格式 4 段）
+      // 7) "**学校**｜**专业**｜**学位** ｜时间" （新格式加粗）
       flush();
       let text = trimmed.replace(/^-\s*/, '').replace(/\*+\s*$/, '').trim();
       // 去掉开头的加粗标记
@@ -233,12 +323,27 @@ export function parseMarkdownToResume(md: string): ResumeData {
       // 清理残留的 * 标记
       const cleaned = withoutTime.replace(/\*+/g, '').trim();
 
-      // 分割学校和学位
+      // 分割学校/专业/学位：优先识别 3 段新格式 "学校｜专业｜学位"
       const parts = cleaned.split(/\s*[-–—|｜]\s*/);
+      // major 默认空字符串：2 段旧格式（学校｜学位）下不会被写入
+      let major = '';
+      let school: string;
+      let degree: string;
+      if (parts.length >= 3) {
+        // 3 段或以上：新格式 学校｜专业｜学位
+        school = parts[0]?.trim() || '';
+        major = parts[1]?.trim() || '';
+        degree = parts.slice(2).join(' ').trim() || '';
+      } else {
+        // 2 段：旧格式 学校｜学位
+        school = parts[0]?.trim() || '';
+        degree = parts.slice(1).join(' ').trim() || '';
+      }
       data.education.push({
         id: genId('edu'),
-        school: parts[0]?.trim() || '（无）',
-        degree: parts.slice(1).join(' ').trim() || '（无）',
+        school: school || '（无）',
+        major,
+        degree: degree || '（无）',
         time,
       });
     } else if (section === 'skills' && trimmed) {

@@ -2,11 +2,15 @@ import type { ResumeData } from './types';
 
 export const mockResumeData: ResumeData = {
   name: "夏雪",
+  age: "28",
   intent: "用户运营 / 活动运营 / 私域运营",
   phone: "138-xxxx-xxxx",
   email: "xiaxue@example.com",
   city: "北京",
   avatar: "",
+  socialMedia: [
+    { id: "social-mock-1", label: "小红书", url: "https://xhslink.com/m/5im5ZgSiCM3" },
+  ],
   summary: `- 2 年+ 互联网金融运营与项目推进经验，熟悉活动策划、私域社群运营、用户调研、数据复盘及跨部门协作。
 - 具备从用户需求洞察到运营方案落地的闭环能力，曾推动社群活动、用户召回、产品功能优化及内容权益转化。
 - 经济学硕士背景，具备较强数据敏感度，能通过用户行为、转化漏斗和竞品拆解发现问题并优化策略。
@@ -58,13 +62,15 @@ export const mockResumeData: ResumeData = {
     {
       id: "edu-1",
       school: "首都经济贸易大学",
-      degree: "经济学硕士",
+      major: "经济学",
+      degree: "硕士",
       time: "2020.09-2023.06"
     },
     {
       id: "edu-2",
       school: "河北地质大学",
-      degree: "管理学本科",
+      major: "管理学",
+      degree: "本科",
       time: "2015.09-2019.06"
     }
   ],

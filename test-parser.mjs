@@ -16,8 +16,10 @@ for (const path of files) {
   const data = parseMarkdownToResume(md);
   console.log('姓名:', data.name);
   console.log('求职意向:', data.intent);
+  console.log('年龄:', data.age || '(空)');
   console.log('电话:', data.phone, '| 邮箱:', data.email);
   console.log('城市:', data.city);
+  console.log('社媒 (' + data.socialMedia.length + ' 条):', data.socialMedia.map((s) => `${s.label}=${s.url}`).join(' | ') || '(无)');
   console.log('---');
   console.log('【个人优势】(长度 ' + data.summary.length + ' 字符)');
   console.log(data.summary ? data.summary.split('\n').slice(0, 2).join('\n') : '(空)');
@@ -36,7 +38,7 @@ for (const path of files) {
   console.log('---');
   console.log('【教育背景】共 ' + data.education.length + ' 条');
   data.education.forEach((e, i) => {
-    console.log(`  ${i + 1}. ${e.school} | ${e.degree} | ${e.time || '(无时间)'}`);
+    console.log(`  ${i + 1}. ${e.school} | ${e.major || '(无专业)'} | ${e.degree} | ${e.time || '(无时间)'}`);
   });
   console.log('---');
   console.log('【技能】共 ' + data.skills.length + ' 条');
